@@ -34,7 +34,8 @@ PUBLIC_RESOLVERS = ["1.1.1.1", "8.8.8.8"]
 DOMAIN_RE = re.compile(r"^(?=.{1,253}$)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z][a-z0-9-]{1,62}$")
 
 WEIGHTS = {"tls": 30, "headers": 25, "email": 20, "cookies": 15, "disclosure": 10}
-HIGH_RISK_FROM = 40  # risk scores from here up are "High"; lower scores are Low (<20) or Medium
+HIGH_RISK_FROM = 40  # risk scores from here up are "High"; lower scores are Low or Medium
+LOW_RISK_BELOW = 20
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
@@ -433,7 +434,7 @@ def status(score: int) -> str:
 
 
 def risk_label(risk: int) -> str:
-    return "Low" if risk < 20 else "Medium" if risk < HIGH_RISK_FROM else "High"
+    return "Low" if risk < LOW_RISK_BELOW else "Medium" if risk < HIGH_RISK_FROM else "High"
 
 
 def visit_decision(host: str, https_page: Page | None, http_page: Page | None, tls: Category | None,
@@ -585,6 +586,9 @@ async def scan(raw_domain: str, progress: Progress | None = None) -> dict:
     findings = [(f, c.name) for c in categories for f in c.findings]
     if any(f.severity == "critical" for f, _ in findings):
         risk = max(risk, 60)
+    elif impersonation["level"] == "official":
+        # The brand's own site: its setup findings are still listed, but they don't make it risky to visit.
+        risk = min(risk, LOW_RISK_BELOW - 1)
     findings.sort(key=lambda item: SEVERITY_ORDER[item[0].severity])
 
     return {

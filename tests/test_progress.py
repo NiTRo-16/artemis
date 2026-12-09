@@ -71,6 +71,23 @@ ok("a page that didn't load is skipped", steps.get("page") == "skipped")
 ok("impersonation reported last", events[-1][0] == "impersonation")
 
 
+# A brand's own domain with the same weak email records: the findings stay, but it isn't called risky.
+ok("weak setup on an unknown site is Medium", report["risk"]["label"] == "Medium")
+official = asyncio.run(collect("hdfcbank.com"))[0]
+ok("the same setup on a brand's own domain is Low", official["impersonation"]["level"] == "official"
+   and official["risk"]["label"] == "Low" and official["findings"] == report["findings"])
+
+
+async def expired_tls(host, ip):
+    category = scanner.Category("tls", "Certificate", score=100)
+    category.flag(60, "critical", "Certificate has expired", host, "Renew the certificate.")
+    return category
+
+scanner.check_tls = expired_tls
+ok("a critical finding still counts on a brand's own domain", asyncio.run(collect("hdfcbank.com"))[0]["risk"]["score"] >= 60)
+scanner.check_tls = tls
+
+
 async def broken(step, status):
     raise RuntimeError("Redis went away")
 
