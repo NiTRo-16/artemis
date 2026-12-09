@@ -8,6 +8,8 @@ import { StatusTag } from "../components/ui";
 
 const MAX = 2000;
 const TAG: Record<Level, string> = { danger: "bad", caution: "warn", clear: "done" };
+const AI_TAG = { scam: "bad", suspicious: "warn", safe: "ok" } as const;
+const AI_HEADING = { scam: "The AI thinks this is a scam", suspicious: "The AI finds this suspicious", safe: "The AI sees nothing wrong" } as const;
 
 export function MessagePage() {
   const given = (useLocation().state as { text?: string } | null)?.text ?? "";
@@ -90,6 +92,14 @@ export function MessagePage() {
                     <b>{s.title}.</b> {s.explanation}</li>)}</ul>
                 )}
               </section>
+
+              {result.ai_opinion && (
+                <section className="card">
+                  <p className="eyebrow">Second opinion</p>
+                  <div className="verdict-line"><StatusTag status={AI_TAG[result.ai_opinion.verdict]} /></div>
+                  <h3>{AI_HEADING[result.ai_opinion.verdict]}</h3>
+                  {result.ai_opinion.reason && <p className="sub">{result.ai_opinion.reason}</p>}                </section>
+              )}
 
               {result.items.length > 0 && (
                 <section className="card">

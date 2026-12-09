@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import ai_opinion
 import ct_logs
 import db
 import google_auth
@@ -634,7 +635,11 @@ async def check_message(body: MessageRequest, request: Request) -> dict:
     message_limiter.check(client_key(request), 30, "Too many checks. Try again in a minute.")
     if not body.text.strip():
         raise HTTPException(400, "Paste a message to check.")
-    return messages.check_message(body.text)
+    result = messages.check_message(body.text)
+    ai = await ai_opinion.opinion(body.text)
+    if ai:
+        result["ai_opinion"] = ai   # shown beside the verdict, never changes it
+    return result
 
 
 # ---------- site reports ----------

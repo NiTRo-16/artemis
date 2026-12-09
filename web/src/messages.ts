@@ -15,6 +15,8 @@ export interface MessageResult {
   scripts: { id: string; title: string; explanation: string; strength: "strong" | "medium" }[];
   matches: MessageMatch[];
   items: MessageItem[];
+  /** A local model's view, only when the server has one set up. Shown beside the verdict, never part of it. */
+  ai_opinion?: { model: string; verdict: "scam" | "suspicious" | "safe"; reason: string };
 }
 
 const RANK: Record<Level, number> = { clear: 0, caution: 1, danger: 2 };
