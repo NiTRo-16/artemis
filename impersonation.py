@@ -44,6 +44,8 @@ CONFUSABLES = {
     "օ": "o", "ս": "u", "ց": "g", "ո": "n", "ɡ": "g", "ɑ": "a", "ı": "l",
 }
 MULTI_CHAR = (("rn", "m"), ("vv", "w"))
+# The same folding with everything that reads as "l" left alone. Lines up with the skeleton letter for letter.
+_KEEP_L_LOOKALIKES = {ch: to for ch, to in CONFUSABLES.items() if to != "l"}
 TONE_ORDER = {"red": 0, "amber": 1, "green": 2, "info": 3}
 
 # India's bank-only and finance-only domains (RBI, 2025) are newer than the bundled suffix list; without
@@ -59,14 +61,18 @@ _feed_lock = asyncio.Lock()
 
 # ---------- name analysis ----------
 
-def skeleton(text: str) -> str:
-    """Reduce a name to what it looks like, so `pаypa1` and `paypal` compare equal."""
+def _fold(text: str, table: dict[str, str]) -> str:
     text = unicodedata.normalize("NFKC", text.lower())
-    text = "".join(CONFUSABLES.get(ch, ch) for ch in text)
+    text = "".join(table.get(ch, ch) for ch in text)
     text = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
     for pair, single in MULTI_CHAR:
         text = text.replace(pair, single)
     return text
+
+
+def skeleton(text: str) -> str:
+    """Reduce a name to what it looks like, so `pаypa1` and `paypal` compare equal."""
+    return _fold(text, CONFUSABLES)
 
 
 def edit_distance(a: str, b: str) -> int:
@@ -111,6 +117,21 @@ def same_owner(host_a: str, host_b: str) -> bool:
     return a == b or (official_brand(a) is not None and official_brand(a) == official_brand(b))
 
 
+def _contains_brand(shown: str, label_skel: str, kw: str) -> bool:
+    """Is the keyword inside the label? An ordinary i standing for l (or l for i) at the keyword's edge doesn't
+    count when more letters run on from there: virtualcloud has no "icloud" in it, only a word ending in l."""
+    kw_skel, kw_plain, plain = skeleton(kw), _fold(kw, _KEEP_L_LOOKALIKES), _fold(shown, _KEEP_L_LOOKALIKES)
+    start = label_skel.find(kw_skel)
+    while start != -1:
+        end = start + len(kw_skel)
+        first_is_swap = start > 0 and label_skel[start - 1].isalpha() and {plain[start], kw_plain[0]} == {"i", "l"}
+        last_is_swap = end < len(label_skel) and label_skel[end].isalpha() and {plain[end - 1], kw_plain[-1]} == {"i", "l"}
+        if not first_is_swap and not last_is_swap:
+            return True
+        start = label_skel.find(kw_skel, start + 1)
+    return False
+
+
 def brand_lookalike(label: str, subdomain: str) -> tuple[int, str, str] | None:
     """Return (points, reason, brand name) for the closest brand the name imitates, if any."""
     shown = decode_label(label)
@@ -126,7 +147,7 @@ def brand_lookalike(label: str, subdomain: str) -> tuple[int, str, str] | None:
                       (55, f"Spelled with lookalike characters to read as “{kw}” ({name})", name)
             elif len(kw) >= 5 and 0 < edit_distance(label_skel, kw_skel) <= (1 if len(kw) < 9 else 2):
                 hit = (35, f"One or two typos away from “{kw}” ({name})", name)
-            elif kw_skel in label_tokens or (len(kw) >= 6 and kw_skel in label_skel):
+            elif kw_skel in label_tokens or (len(kw) >= 6 and _contains_brand(shown, label_skel, kw)):
                 hit = (35, f"Contains the brand name “{kw}” ({name})", name)
             elif kw_skel in sub_tokens:
                 hit = (40, f"Puts “{kw}” in a subdomain so the address starts like {name}'s", name)

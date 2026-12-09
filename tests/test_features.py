@@ -19,6 +19,7 @@ import db  # noqa: E402
 import google_auth  # noqa: E402
 import main  # noqa: E402
 from clone import PageFeatures, new_form, parse_html  # noqa: E402
+from impersonation import brand_lookalike  # noqa: E402
 from payments import check_payment_page, check_upi, is_upi  # noqa: E402
 
 results = []
@@ -270,6 +271,17 @@ rid = db._one("SELECT user_id FROM reports WHERE host = 'anon-check.example'")
 rg.post("/api/account/delete", json={"password": "reporter@example.com"}, headers=origin)
 after = db._one("SELECT user_id FROM reports WHERE host = 'anon-check.example'")
 ok("report keeps no link to a deleted account", rid["user_id"] is not None and after["user_id"] is None)
+
+# ---------- brand names inside a longer label ----------
+for label in ("virtualcloud", "digitalcloud", "hospitalcloud"):
+    ok(f"an ordinary l before 'cloud' isn't iCloud: {label}", brand_lookalike(label, "") is None)
+for label, name in (("virtualicloud", "Apple"), ("securepaypal", "PayPal"), ("hdfcbank-kyc", "HDFC Bank"),   # the real spelling
+                    ("paypa1-login", "PayPal"), ("securepaypa1", "PayPal"), ("virtua1cloud", "Apple"),       # a digit for a letter
+                    ("rnicrosoft-login", "Microsoft"), ("securernicrosoft", "Microsoft"),                    # rn for m
+                    ("myfiipkartoffers", "Flipkart"), ("mlcrosoft-login", "Microsoft"),                      # i and l swapped mid-name
+                    ("lcloud-login", "Apple"), ("paypai-login", "PayPal")):                                  # swapped, standing as its own word
+    hit = brand_lookalike(label, "")
+    ok(f"still caught inside a longer label: {label}", hit is not None and hit[2] == name)
 
 print(f"\n{sum(results)}/{len(results)} passed")
 sys.exit(0 if all(results) else 1)
